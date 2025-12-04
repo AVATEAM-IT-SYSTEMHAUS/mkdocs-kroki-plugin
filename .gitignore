@@ -38,6 +38,7 @@ test-docs
 !.claude/skills
 .idea/
 playground/site
+.worktrees/
 
 # pytest
 junit/
