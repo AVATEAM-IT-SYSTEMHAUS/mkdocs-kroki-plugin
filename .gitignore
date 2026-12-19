@@ -34,7 +34,8 @@ MANIFEST
 .venv
 .vscode
 test-docs
-.claude/
+.claude/*
+!.claude/skills
 .idea/
 playground/site
 
