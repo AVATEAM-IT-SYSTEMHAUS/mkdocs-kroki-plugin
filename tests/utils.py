@@ -2,7 +2,7 @@ import os
 import pathlib
 import shutil
 import tempfile
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, chdir
 from pathlib import Path
 from string import Template
 from typing import Final, Literal
@@ -12,7 +12,6 @@ from click.testing import CliRunner, Result
 from mkdocs.__main__ import build_command
 
 from kroki.logging import log
-from tests.compat import chdir
 
 
 def get_expected_log_line(log_msg: str) -> str:
