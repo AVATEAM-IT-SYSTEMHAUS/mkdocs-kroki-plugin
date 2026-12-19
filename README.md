@@ -287,9 +287,11 @@ graph LR
 | **`line.label-background`** | ❌        | ❌           | ✅       | ❌        | ❌           | ❌       | ❌  | ❌           |
 | **`background.fill`**       | ✅        | ✅           | ✅       | ✅        | ❌           | ✅       | ✅  | ❌           |
 
+GraphViz also applies to its `dot` alias.
+
 \*BlockDiag includes: blockdiag, seqdiag, actdiag, nwdiag, packetdiag, rackdiag.
 
-Diagram types not listed (BPMN, ByteField, DBML, Ditaa, ERD, Excalidraw, Pikchr, SVGBob, Symbolator, TikZ, UMlet, Vega, VegaLite, WaveDrom, WireViz, diagrams.net) do not support source-level style injection.
+Diagram types not listed (BPMN, ByteField, DBML, Ditaa, ERD, Excalidraw, GoAT, Lini, Pikchr, SVGBob, Symbolator, TikZ, UMlet, Vega, VegaLite, WaveDrom, WireViz, diagrams.net) do not support source-level style injection.
 
 ### Theme-Aware Styles
 

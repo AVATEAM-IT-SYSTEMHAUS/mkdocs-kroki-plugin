@@ -54,7 +54,7 @@ class StyleInjector:
             return self._inject_plantuml(source)
         if diagram_type == "mermaid":
             return self._inject_mermaid(source)
-        if diagram_type == "graphviz":
+        if diagram_type in ("graphviz", "dot"):
             return self._inject_graphviz(source)
         if diagram_type in _BLOCKDIAG_TYPES:
             return self._inject_blockdiag(source)
