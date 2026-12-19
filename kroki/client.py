@@ -89,7 +89,7 @@ class KrokiClient:
         self.timeout_seconds = timeout_seconds
         self.diagram_types = diagram_types
         self.cache = cache
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._runner: asyncio.Runner | None = None
         self._http_client: httpx.AsyncClient | None = None
         self._request_slots = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
         self._in_flight: dict[str, asyncio.Task[Result[bytes, ErrorResult]]] = {}
@@ -105,17 +105,18 @@ class KrokiClient:
 
         The loop outlives single pages, so that connections can be reused.
         """
-        if self._loop is None:
-            self._loop = asyncio.new_event_loop()
+        if self._runner is None:
+            self._runner = asyncio.Runner()
 
         try:
-            return self._loop.run_until_complete(coro)
+            return self._runner.run(coro)
         finally:
-            self._cancel_pending_tasks(self._loop)
+            self._cancel_pending_tasks(self._runner.get_loop())
 
     @staticmethod
     def _cancel_pending_tasks(loop: asyncio.AbstractEventLoop) -> None:
-        # a failing diagram (fail_fast) must not leave the others behind
+        # a failing diagram (fail_fast) must not leave the others behind,
+        # the runner itself only cancels them on close
         pending = asyncio.all_tasks(loop)
         if not pending:
             return
@@ -126,15 +127,14 @@ class KrokiClient:
 
     def close(self) -> None:
         """Close connections and event loop, both are recreated on demand."""
-        if self._loop is None:
+        if self._runner is None:
             return
 
         if self._http_client is not None:
-            self._loop.run_until_complete(self._http_client.aclose())
+            self._runner.run(self._http_client.aclose())
             self._http_client = None
-        self._loop.run_until_complete(self._loop.shutdown_default_executor())
-        self._loop.close()
-        self._loop = None
+        self._runner.close()
+        self._runner = None
         # a semaphore is bound to the loop it was first contended on
         self._request_slots = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
 
