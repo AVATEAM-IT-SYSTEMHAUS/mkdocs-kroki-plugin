@@ -249,6 +249,36 @@ workspace {
 }
 ```
 
+## Lini
+
+Styles are injected into the top `{ }` stylesheet block: `box`, `note` and `line` become `|box|`, `|note|` and `|-|` rules, while `text` and `background` become root properties.
+
+```lini
+{ gap: 80; }
+|box#client| "Client"
+|box#api| "API Gateway"
+|box#db| "Database"
+|note#hint| "Cached for 5 minutes"
+client -> api "request"
+api -> db "query"
+db - hint
+```
+
+### Own Stylesheet
+
+A diagram's own stylesheet block is kept, and its rules win over the global styles.
+
+```lini
+{
+  .highlight { fill: #2e7d32; stroke: #1b5e20; color: #ffffff; }
+}
+|box#orders| "Orders"
+|box#billing| "Billing"
+|box#audit| "Audit Log" .highlight
+orders -> billing
+billing -> audit
+```
+
 ## Display Alignment with Theme Switching
 
 When using `display-align` with dual theme styles (`styles_light`/`styles_dark`), alignment is applied via a wrapper element so that Material's `#only-light`/`#only-dark` CSS switching works correctly.
@@ -268,7 +298,7 @@ GW --> User: Response
 
 ## Unsupported Types
 
-The following diagram types don't support source-level styling and render with their default colors: ERD, DBML, Ditaa, SVGBob, Pikchr, BPMN, Vega, VegaLite, WaveDrom, ByteField, Symbolator, WireViz, UMlet, Excalidraw. Use `no-style-inject=true` if you want to prevent any future injection attempts on these blocks.
+The following diagram types don't support source-level styling and render with their default colors: ERD, DBML, Ditaa, GoAT, SVGBob, Pikchr, BPMN, Vega, VegaLite, WaveDrom, ByteField, Symbolator, WireViz, UMlet, Excalidraw. Use `no-style-inject=true` if you want to prevent any future injection attempts on these blocks.
 
 ## Opting Out
 
