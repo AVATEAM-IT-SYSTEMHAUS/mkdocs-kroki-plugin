@@ -29,7 +29,7 @@ def _determine_cache_dir(custom_dir: Optional[str]) -> Path:
     return Path(tmpdir) / "kroki"
 
 
-def _get_cache_key(
+def get_cache_key(
     diagram_source: str, diagram_type: str, file_ext: str, options: dict
 ) -> str:
     """Generate a cache key based on diagram content and metadata.
@@ -128,7 +128,7 @@ class KrokiCache:
         Returns:
             Cached diagram content as bytes, or None if not cached
         """
-        cache_key = _get_cache_key(diagram_source, diagram_type, file_ext, options)
+        cache_key = get_cache_key(diagram_source, diagram_type, file_ext, options)
 
         # Check in-memory cache first
         if cache_key in self.in_memory_cache:
@@ -173,7 +173,7 @@ class KrokiCache:
             options: Diagram rendering options
             content: The rendered diagram content
         """
-        cache_key = _get_cache_key(diagram_source, diagram_type, file_ext, options)
+        cache_key = get_cache_key(diagram_source, diagram_type, file_ext, options)
 
         # Always store in memory cache
         self.in_memory_cache[cache_key] = content

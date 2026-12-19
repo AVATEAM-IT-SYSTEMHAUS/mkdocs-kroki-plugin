@@ -1,14 +1,16 @@
+import asyncio
 import base64
 import textwrap
 import zlib
+from collections.abc import Coroutine
 from os import makedirs, path
-from typing import Final
+from typing import Any, Final, TypeVar
 from uuid import NAMESPACE_OID, uuid3
 
 import httpx
 from result import Err, Ok, Result
 
-from kroki.cache import KrokiCache
+from kroki.cache import KrokiCache, get_cache_key
 from kroki.common import (
     ErrorResult,
     ImageSrc,
@@ -20,6 +22,9 @@ from kroki.diagram_types import KrokiDiagramTypes
 from kroki.logging import log
 
 FILE_PREFIX: Final[str] = "kroki-generated-"
+MAX_CONCURRENT_REQUESTS: Final[int] = 20
+
+T = TypeVar("T")
 
 
 class DownloadedContent:
@@ -84,12 +89,54 @@ class KrokiClient:
         self.timeout_seconds = timeout_seconds
         self.diagram_types = diagram_types
         self.cache = cache
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._http_client: httpx.AsyncClient | None = None
+        self._request_slots = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
+        self._in_flight: dict[str, asyncio.Task[Result[bytes, ErrorResult]]] = {}
 
         log.debug(
             "Client initialized [http_method: %s, server_url: %s]",
             self.http_method,
             self.server_url,
         )
+
+    def run(self, coro: Coroutine[Any, Any, T]) -> T:
+        """Run a coroutine on the event loop owned by this client.
+
+        The loop outlives single pages, so that connections can be reused.
+        """
+        if self._loop is None:
+            self._loop = asyncio.new_event_loop()
+
+        try:
+            return self._loop.run_until_complete(coro)
+        finally:
+            self._cancel_pending_tasks(self._loop)
+
+    @staticmethod
+    def _cancel_pending_tasks(loop: asyncio.AbstractEventLoop) -> None:
+        # a failing diagram (fail_fast) must not leave the others behind
+        pending = asyncio.all_tasks(loop)
+        if not pending:
+            return
+
+        for task in pending:
+            task.cancel()
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+
+    def close(self) -> None:
+        """Close connections and event loop, both are recreated on demand."""
+        if self._loop is None:
+            return
+
+        if self._http_client is not None:
+            self._loop.run_until_complete(self._http_client.aclose())
+            self._http_client = None
+        self._loop.run_until_complete(self._loop.shutdown_default_executor())
+        self._loop.close()
+        self._loop = None
+        # a semaphore is bound to the loop it was first contended on
+        self._request_slots = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
 
     def _kroki_url_base(self, kroki_type: str) -> str:
         return f"{self.server_url}/{kroki_type}"
@@ -124,38 +171,63 @@ class KrokiClient:
     ) -> Result[ImageSrc, ErrorResult]:
         file_ext = self._get_file_ext(kroki_context.kroki_type)
 
+        diagram_source = kroki_context.data.unwrap()
+
         # Check cache first
-        cached_content = self.cache.get(
-            diagram_source=kroki_context.data.unwrap(),
+        content = self.cache.get(
+            diagram_source=diagram_source,
             diagram_type=kroki_context.kroki_type,
             file_ext=file_ext,
             options=kroki_context.options,
         )
 
-        if cached_content is not None:
-            # Use cached content
-            downloaded_image = DownloadedContent(
-                cached_content,
+        if content is None:
+            # Cache miss - fetch from server, sharing identical pending requests
+            key = get_cache_key(
+                diagram_source,
+                kroki_context.kroki_type,
                 file_ext,
                 kroki_context.options,
             )
-            downloaded_image.save(context)
-            return Ok(
-                ImageSrc(
-                    url=downloaded_image.file_name,
-                    file_ext=file_ext,
-                    file_content=downloaded_image.file_content,
-                )
-            )
+            request = self._in_flight.get(key)
+            if request is None:
+                request = asyncio.create_task(self._fetch(kroki_context, file_ext))
+                self._in_flight[key] = request
+                request.add_done_callback(lambda _: self._in_flight.pop(key, None))
 
-        # Cache miss - fetch from server
+            match await request:
+                case Ok(fetched):
+                    content = fetched
+                case Err(err_result):
+                    return Err(err_result)
+
+        downloaded_image = DownloadedContent(
+            content,
+            file_ext,
+            kroki_context.options,
+        )
+        downloaded_image.save(context)
+        return Ok(
+            ImageSrc(
+                url=downloaded_image.file_name,
+                file_ext=file_ext,
+                file_content=downloaded_image.file_content,
+            )
+        )
+
+    async def _fetch(
+        self, kroki_context: KrokiImageContext, file_ext: str
+    ) -> Result[bytes, ErrorResult]:
         kroki_endpoint = self._kroki_url_base(kroki_context.kroki_type)
         url = f"{kroki_endpoint}/{file_ext}"
 
         log.debug("POST %s", textwrap.shorten(url, 50))
+        if self._http_client is None:
+            self._http_client = httpx.AsyncClient()
+
         try:
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
+            async with self._request_slots:
+                response = await self._http_client.post(
                     url,
                     headers=self.headers,
                     json={
@@ -178,20 +250,7 @@ class KrokiClient:
                 options=kroki_context.options,
                 content=response.content,
             )
-
-            downloaded_image = DownloadedContent(
-                response.content,
-                file_ext,
-                kroki_context.options,
-            )
-            downloaded_image.save(context)
-            return Ok(
-                ImageSrc(
-                    url=downloaded_image.file_name,
-                    file_ext=file_ext,
-                    file_content=downloaded_image.file_content,
-                )
-            )
+            return Ok(response.content)
 
         if response.status_code == httpx.codes.BAD_REQUEST:
             return Err(
