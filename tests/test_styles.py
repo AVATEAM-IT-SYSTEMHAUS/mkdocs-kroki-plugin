@@ -741,3 +741,57 @@ def test_no_style_injector_leaves_source_unchanged(
     parser.replace_kroki_blocks(md, capture_callback, ctx)
     assert len(captured_data) == 1
     assert captured_data[0] == "@startuml\nAlice -> Bob\n@enduml\n"
+
+
+# --- Lini ---
+
+
+def test_lini_full_config() -> None:
+    injector = StyleInjector(
+        {
+            "box": {"fill": "#111", "stroke": "#222"},
+            "note": {"fill": "#333", "stroke": "#444", "color": "#555"},
+            "text": {"color": "#666", "font-family": "Inter", "font-size": "14px"},
+            "line": {"stroke": "#777", "font-color": "#888", "font-family": "Mono"},
+            "background": {"fill": "#999"},
+        }
+    )
+
+    result = injector.inject("lini", "a -> b")
+
+    assert result == (
+        "{\n"
+        "fill: #999;\n"
+        "color: #666;\n"
+        'font-family: "Inter";\n'
+        "font-size: 14;\n"
+        "|box| { fill: #111; stroke: #222; }\n"
+        "|note| { fill: #333; stroke: #444; color: #555; }\n"
+        '|-| { stroke: #777; color: #888; font-family: "Mono"; }\n'
+        "}\n"
+        "a -> b"
+    )
+
+
+@pytest.mark.parametrize("prefix", ["", "\n  ", "// title { x\n"])
+def test_lini_merges_into_existing_stylesheet(prefix: str) -> None:
+    injector = StyleInjector({"box": {"fill": "#111"}})
+
+    result = injector.inject("lini", f"{prefix}{{ gap: 40; }}\na -> b")
+
+    assert result == f"{prefix}{{\n|box| {{ fill: #111; }}\n gap: 40; }}\na -> b"
+
+
+def test_lini_node_block_is_not_mistaken_for_stylesheet() -> None:
+    injector = StyleInjector({"box": {"fill": "#111"}})
+    source = '|box#a| "A" { fill: red; }'
+
+    result = injector.inject("lini", source)
+
+    assert result == f"{{\n|box| {{ fill: #111; }}\n}}\n{source}"
+
+
+def test_lini_without_supported_styles_is_unchanged() -> None:
+    injector = StyleInjector({"actor": {"fill": "#111"}})
+
+    assert injector.inject("lini", "a -> b") == "a -> b"

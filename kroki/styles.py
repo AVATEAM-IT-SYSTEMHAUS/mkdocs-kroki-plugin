@@ -64,6 +64,8 @@ class StyleInjector:
             return self._inject_d2(source)
         if diagram_type == "structurizr":
             return self._inject_structurizr(source)
+        if diagram_type == "lini":
+            return self._inject_lini(source)
 
         log.debug("Style injection not supported for diagram type: %s", diagram_type)
         return source
@@ -507,6 +509,63 @@ class StyleInjector:
                         return source[:i] + styles_block + source[i:]
 
         return source
+
+    def _inject_lini(self, source: str) -> str:
+        lines: list[str] = []
+        box = self._styles.get("box", {})
+        note = self._styles.get("note", {})
+        text = self._styles.get("text", {})
+        line = self._styles.get("line", {})
+        background = self._styles.get("background", {})
+
+        # Root declarations
+        if bg_fill := background.get("fill"):
+            lines.append(f"fill: {bg_fill};")
+        if text_color := text.get("fill") or text.get("color"):
+            lines.append(f"color: {text_color};")
+        if text_font := text.get("font-family"):
+            lines.append(f"font-family: {self._lini_string(text_font)};")
+        if text_size := text.get("font-size"):
+            # Lini silently ignores sizes that carry a unit
+            lines.append(f"font-size: {str(text_size).removesuffix('px')};")
+
+        # Type rules for boxes, notes and links
+        line_font = line.get("font-family")
+        rules = {
+            "|box|": {"fill": box.get("fill"), "stroke": box.get("stroke")},
+            "|note|": {
+                "fill": note.get("fill"),
+                "stroke": note.get("stroke"),
+                "color": note.get("color"),
+            },
+            "|-|": {
+                "stroke": line.get("stroke"),
+                "color": line.get("font-color") or line.get("font_color"),
+                "font-family": line_font and self._lini_string(line_font),
+            },
+        }
+        for selector, props in rules.items():
+            declarations = " ".join(f"{k}: {v};" for k, v in props.items() if v)
+            if declarations:
+                lines.append(f"{selector} {{ {declarations} }}")
+
+        if not lines:
+            return source
+
+        directives = "\n".join(lines)
+
+        # Lini allows a single stylesheet block, which must precede all instances.
+        # Merge into an existing one, ahead of the user's rules so those win.
+        stylesheet = re.match(r"(?:\s|//[^\n]*)*\{", source)
+        if stylesheet:
+            insert_pos = stylesheet.end()
+            return f"{source[:insert_pos]}\n{directives}\n{source[insert_pos:]}"
+        return f"{{\n{directives}\n}}\n{source}"
+
+    @staticmethod
+    def _lini_string(value: str) -> str:
+        escaped = value.replace('"', "'")
+        return f'"{escaped}"'
 
     @staticmethod
     def _inject_after_opening_brace(source: str, directives: str) -> str:
