@@ -71,6 +71,7 @@ class KrokiPlugin(MkDocsBasePlugin[KrokiPluginConfig]):
             style_injector=style_injector,
             style_injector_light=style_injector_light,
             style_injector_dark=style_injector_dark,
+            runner=self.kroki_client.run,
         )
         self.renderer = ContentRenderer(
             self.kroki_client,
@@ -81,6 +82,14 @@ class KrokiPlugin(MkDocsBasePlugin[KrokiPluginConfig]):
         )
 
         return config
+
+    def on_post_build(self, *, config: MkDocsConfig) -> None:
+        self.kroki_client.close()
+
+    def on_build_error(self, *, error: Exception) -> None:
+        # also called if the build fails before this plugin is configured
+        if hasattr(self, "kroki_client"):
+            self.kroki_client.close()
 
     def on_page_markdown(
         self,

@@ -1,9 +1,9 @@
 import asyncio
 import re
 import textwrap
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from result import Err, Ok, Result
 
@@ -37,7 +37,9 @@ class MarkdownParser:
         style_injector: StyleInjector | None = None,
         style_injector_light: StyleInjector | None = None,
         style_injector_dark: StyleInjector | None = None,
+        runner: Callable[[Coroutine[Any, Any, list[str]]], list[str]] = asyncio.run,
     ) -> None:
+        self.runner = runner
         self.diagram_types = diagram_types
         self.docs_dir = docs_dir
         self.style_injector = style_injector
@@ -141,7 +143,7 @@ class MarkdownParser:
             return await asyncio.gather(*tasks)
 
         if tasks:
-            results = asyncio.run(_gather_tasks())
+            results = self.runner(_gather_tasks())
         else:
             results = []
 
