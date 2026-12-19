@@ -21,7 +21,7 @@ uv run pytest
 ```
 
 - Pre-commit runs only ruff and file hygiene checks, not mypy or the tests.
-- CI covers Python 3.10 to 3.14, so no 3.11+ APIs without a fallback (see `tests/compat.py`).
+- CI tests every supported Python version, so avoid APIs newer than `requires-python` in `pyproject.toml`.
 - Commit subjects use prefixes such as `feat:`, `fix:`, `perf:`, `docs:` and `chore:`.
 
 ## Tests
